@@ -1,0 +1,13 @@
+# Local runtime data and build output never belong in the image context.
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.jsonl
+/control-plane
+/control-plane.exe
+*.test
+/coverage.out
+.git
+.gitignore
+README.md

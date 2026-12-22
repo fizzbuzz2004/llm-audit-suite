@@ -1,0 +1,47 @@
+name: llm-audit-suite
+
+# Minimal vertical slice: the control plane only.
+#
+#   docker compose up -d --build
+#   ./demo.ps1      (Windows PowerShell)   or   ./demo.sh   (bash)
+#   open http://localhost:8090/report?format=html
+#
+# The existing llm-gateway and llm-egress-audit services are not wired in yet;
+# see control-plane/README.md for the field mapping they still need.
+
+services:
+  control-plane:
+    build:
+      context: ./control-plane
+      dockerfile: Dockerfile
+    image: llm-control-plane:local
+    ports:
+      # Loopback only: the API is unauthenticated and must not be exposed publicly.
+      - "127.0.0.1:${CONTROL_PLANE_PORT:-8090}:8090"
+    environment:
+      CONTROL_PLANE_ADDR: ":8090"
+      CONTROL_PLANE_DB: /data/control-plane.db
+      CONTROL_PLANE_JSONL: /data/events.jsonl
+    volumes:
+      - control-plane-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  control-plane-data:

@@ -1,0 +1,186 @@
+{{- /* Self-contained audit report. No external assets, no scripts. All values are escaped by html/template. */ -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>LLM Control Plane — Audit Report</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --surface: #ffffff; --border: #dde3ea; --text: #1b2430; --muted: #61707f;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --allowed-bg: #e7f5ec; --allowed-fg: #17643a;
+    --redacted-bg: #fdf1d8; --redacted-fg: #8a5300;
+    --blocked-bg: #fbe4e4; --blocked-fg: #9b1c1c;
+    --flagged-bg: #e8ecfb; --flagged-fg: #2f4596;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 48px; }
+  header.page { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; text-align: right; }
+  .meta code { font-family: var(--mono); color: var(--text); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .kpi .value { font-size: 28px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .hint { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+    padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .events-table { table-layout: auto; }
+  .events-table td { font-size: 13px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .nowrap { white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
+  .action-allowed { background: var(--allowed-bg); color: var(--allowed-fg); }
+  .action-redacted { background: var(--redacted-bg); color: var(--redacted-fg); }
+  .action-blocked { background: var(--blocked-bg); color: var(--blocked-fg); }
+  .action-flagged { background: var(--flagged-bg); color: var(--flagged-fg); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--border); background: #f8fafc;
+    font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .chip-redacted-entity { border-color: #f0d49a; background: #fff8ea; }
+  .empty { color: var(--muted); font-style: italic; padding: 14px 10px; }
+  .filters { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .filters .chip { margin-left: 4px; }
+  footer { margin-top: 16px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .table-scroll { overflow-x: auto; }
+  @media print {
+    body { background: #fff; }
+    main { padding: 0; max-width: none; }
+    .card { border-color: #bbb; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="page">
+    <div>
+      <h1>LLM Control Plane — Audit Report</h1>
+      <p class="subtitle">Data-sparse audit metadata from LLM workflows. No prompts or payloads are stored.</p>
+    </div>
+    <div class="meta">
+      <div>Generated <code>{{.GeneratedAt}}</code></div>
+      <div>Report <code>{{.Report}}</code> · schema <code>{{.SchemaVersion}}</code></div>
+    </div>
+  </header>
+
+  <section class="kpis" aria-label="Summary">
+    <div class="card kpi">
+      <div class="label">Events</div>
+      <div class="value">{{.Summary.Events}}</div>
+      <div class="hint">matching the current filter</div>
+    </div>
+    <div class="card kpi">
+      <div class="label">Events with redactions</div>
+      <div class="value">{{.Summary.RedactedEvents}}</div>
+      <div class="hint">at least one entity category named</div>
+    </div>
+    <div class="card kpi">
+      <div class="label">Tenants</div>
+      <div class="value">{{.Summary.DistinctTenants}}</div>
+      <div class="hint">distinct tenant_id values</div>
+    </div>
+    <div class="card kpi">
+      <div class="label">Workflows</div>
+      <div class="value">{{.Summary.DistinctWorkflows}}</div>
+      <div class="hint">distinct workflow_id values</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Events by policy action</h2>
+      <table>
+        <thead><tr><th>Policy action</th><th class="num">Events</th></tr></thead>
+        <tbody>
+          {{range .Summary.ActionRows}}
+          <tr>
+            <td><span class="badge action-{{.Action}}">{{.Action}}</span></td>
+            <td class="num">{{.Count}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Redaction events by entity</h2>
+      {{if .Summary.EntityRows}}
+      <table>
+        <thead><tr><th>Entity category</th><th class="num">Events</th></tr></thead>
+        <tbody>
+          {{range .Summary.EntityRows}}
+          <tr>
+            <td><span class="chip chip-redacted-entity">{{.Entity}}</span></td>
+            <td class="num">{{.Count}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="empty">No redacted entities recorded for this filter.</p>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Events</h2>
+    {{if .Filters.TenantID}}<div class="filters">Filtered by tenant_id <span class="chip">{{.Filters.TenantID}}</span></div>{{end}}
+    {{if .Filters.WorkflowID}}<div class="filters">Filtered by workflow_id <span class="chip">{{.Filters.WorkflowID}}</span></div>{{end}}
+    {{if .Summary.FirstEventAt}}<div class="filters">Event timestamps from <span class="chip">{{.Summary.FirstEventAt}}</span> to <span class="chip">{{.Summary.LastEventAt}}</span> (UTC)</div>{{end}}
+    <div class="table-scroll">
+      <table class="events-table">
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>Timestamp (UTC)</th>
+            <th>Tenant</th>
+            <th>Workflow</th>
+            <th>Provider</th>
+            <th>Policy action</th>
+            <th>Redacted entities</th>
+            <th>Payload SHA-256</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Events}}
+          <tr>
+            <td class="num muted">{{.ID}}</td>
+            <td class="mono nowrap">{{.Timestamp}}</td>
+            <td>{{.TenantID}}</td>
+            <td>{{.WorkflowID}}</td>
+            <td>{{.Provider}}</td>
+            <td><span class="badge action-{{.PolicyAction}}">{{.PolicyAction}}</span></td>
+            <td>
+              {{if .RedactedEntities}}
+              <div class="chips">{{range .RedactedEntities}}<span class="chip chip-redacted-entity">{{.}}</span>{{end}}</div>
+              {{else}}<span class="muted">–</span>{{end}}
+            </td>
+            <td class="mono nowrap" title="{{.PayloadHash}}">{{.ShortHash}}…</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="8" class="empty">No events match this filter yet.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div>{{.Disclaimer}}</div>
+    <div>payload_hash is a SHA-256 over the payload as processed by the producer; entity chips name categories only, never matched values.</div>
+  </footer>
+</main>
+</body>
+</html>

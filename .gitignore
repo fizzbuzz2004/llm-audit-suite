@@ -1,0 +1,5 @@
+# Output of demo.ps1 / demo.sh (generated reports)
+/.demo-out/
+llm-gateway/
+llm-egress-audit/
+.demo-out/

@@ -1,0 +1,12 @@
+# Local runtime data (SQLite database, WAL/SHM files, JSONL archive)
+/data/
+*.db
+*.db-wal
+*.db-shm
+events.jsonl
+
+# Go build output
+/control-plane
+/control-plane.exe
+*.test
+/coverage.out
